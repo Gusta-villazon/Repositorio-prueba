@@ -1,5 +1,5 @@
 """Paquete de facturación."""
 
-from .emision import procesar_venta
+from .emision import guardar_documentacion, procesar_venta
 
-__all__ = ["procesar_venta"]
+__all__ = ["procesar_venta", "guardar_documentacion"]
