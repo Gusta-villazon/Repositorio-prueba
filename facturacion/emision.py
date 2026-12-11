@@ -33,7 +33,10 @@ def _extraer_sufijo_documento(venta: Any) -> str:
     """Obtiene un sufijo estable para nombrar documentos a partir de la venta."""
 
     if isinstance(venta, dict):
-        identificador = venta.get("id") or venta.get("numero") or venta.get("folio")
+        if venta.get("id") is not None:
+            return str(venta["id"]).strip()
+
+        identificador = venta.get("numero") or venta.get("folio")
         if identificador is not None:
             texto = str(identificador).strip()
             if "-" in texto:
