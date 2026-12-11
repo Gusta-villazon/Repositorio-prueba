@@ -78,7 +78,11 @@ def procesar_documentacion(
     if correo_cliente is None:
         raise KeyError("cliente_email")
 
-    enviar_correo(correo_cliente, {"pdf": nombre_pdf, "xml": nombre_xml})
+    documentacion = {
+        "pdf": {"nombre": nombre_pdf, "contenido": contenido_pdf},
+        "xml": {"nombre": nombre_xml, "contenido": xml_firmado},
+    }
+    enviar_correo(correo_cliente, documentacion)
 
     return {
         "entregada": True,
