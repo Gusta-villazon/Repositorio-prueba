@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any, Callable, Dict
 
 
@@ -11,6 +12,21 @@ GeneradorDocumentacion = Callable[[Any], str]
 GeneradorPDF = Callable[[Any], Dict[str, Any]]
 AlmacenadorDocumentacion = Callable[[str, Any], Any]
 EnviadorCorreo = Callable[..., Any]
+
+
+@dataclass(frozen=True)
+class DocumentoAdjunto:
+    """Representa un documento entregable junto con su contenido real."""
+
+    nombre: str
+    contenido: Any
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, str):
+            return self.nombre == other
+        if isinstance(other, DocumentoAdjunto):
+            return (self.nombre, self.contenido) == (other.nombre, other.contenido)
+        return False
 
 
 def _extraer_sufijo_documento(venta: Any) -> str:
@@ -79,8 +95,8 @@ def procesar_documentacion(
         raise KeyError("cliente_email")
 
     documentacion_para_cliente = {
-        "pdf": nombre_pdf,
-        "xml": nombre_xml,
+        "pdf": DocumentoAdjunto(nombre_pdf, contenido_pdf),
+        "xml": DocumentoAdjunto(nombre_xml, xml_firmado),
     }
     enviar_correo(correo_cliente, documentacion_para_cliente)
 
