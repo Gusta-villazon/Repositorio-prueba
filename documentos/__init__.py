@@ -1,5 +1,5 @@
 """Paquete de documentos electrónicos."""
 
-from .electronicos import expedir
+from .electronicos import consultar, expedir
 
-__all__ = ["expedir"]
+__all__ = ["expedir", "consultar"]
