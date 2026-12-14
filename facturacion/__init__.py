@@ -1,5 +1,10 @@
 """Paquete de facturación."""
 
-from .emision import emitir_factura, procesar_venta
+from .emision import emitir_factura, emitir_y_timbrar_factura, procesar_venta, sincronizar_facturas
 
-__all__ = ["emitir_factura", "procesar_venta"]
+__all__ = [
+    "emitir_factura",
+    "emitir_y_timbrar_factura",
+    "procesar_venta",
+    "sincronizar_facturas",
+]

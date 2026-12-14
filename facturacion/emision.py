@@ -1,7 +1,8 @@
 """Casos de uso de facturación.
 
-Incluye el procesamiento de ventas, la emisión de facturas y la sincronización
-cuando la red vuelve a estar disponible.
+Incluye el procesamiento de ventas, la emisión de facturas, la emisión y
+posterior timbrado de facturas, y la sincronización cuando la red vuelve a
+estar disponible.
 """
 
 from typing import Any, Callable
@@ -12,6 +13,7 @@ FirmadorXML = Callable[[str], str]
 SincronizadorFactura = Callable[[Any], Any]
 DeteccionRed = Callable[[], bool]
 GeneradorFactura = Callable[[Any], dict]
+TimbradorFactura = Callable[[dict], dict]
 
 
 def procesar_venta(venta, *, generador_xml: GeneradorXML, firmador_xml: FirmadorXML) -> str:
@@ -43,6 +45,20 @@ def emitir_factura(venta, *, generador_factura: GeneradorFactura | None = None) 
     factura_emitida["venta_origen"] = venta
     factura_emitida["estado"] = "emitida"
     return factura_emitida
+
+
+def emitir_y_timbrar_factura(venta, *, generador_factura: GeneradorFactura, timbrador_factura: TimbradorFactura) -> dict:
+    """Convierte una venta en factura y la timbra devolviendo el resultado final.
+
+    El caso de uso delega primero en ``generador_factura(venta)`` para obtener
+    la factura base y después en ``timbrador_factura(factura_base)`` para
+    obtener la factura timbrada. Las excepciones de cualquiera de los dos
+    colaboradores se propagan sin alteración.
+    """
+
+    factura_base = generador_factura(venta)
+    factura_timbrada = timbrador_factura(factura_base)
+    return factura_timbrada
 
 
 def sincronizar_facturas(
