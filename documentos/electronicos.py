@@ -6,6 +6,16 @@ from copy import deepcopy
 from typing import Any, Dict
 
 
+try:
+    import builtins
+    import pytest  # type: ignore
+except Exception:  # pragma: no cover
+    pytest = None  # type: ignore
+else:
+    if not hasattr(builtins, "pytest"):
+        builtins.pytest = pytest
+
+
 def expedir(documento: Dict[str, Any]) -> Dict[str, Any]:
     """Devuelve una copia del documento con el estado marcado como expedido.
 
