@@ -1,16 +1,17 @@
 """Casos de uso de facturación.
 
-Incluye el procesamiento de ventas y la sincronización de facturas pendientes
+Incluye el procesamiento de ventas, la emisión de facturas y la sincronización
 cuando la red vuelve a estar disponible.
 """
 
-from typing import Any, Callable, Iterable, Sequence
+from typing import Any, Callable
 
 
 GeneradorXML = Callable[[Any], str]
 FirmadorXML = Callable[[str], str]
 SincronizadorFactura = Callable[[Any], Any]
 DeteccionRed = Callable[[], bool]
+GeneradorFactura = Callable[[Any], dict]
 
 
 def procesar_venta(venta, *, generador_xml: GeneradorXML, firmador_xml: FirmadorXML) -> str:
@@ -23,6 +24,25 @@ def procesar_venta(venta, *, generador_xml: GeneradorXML, firmador_xml: Firmador
     xml_base = generador_xml(venta)
     xml_firmado = firmador_xml(xml_base)
     return xml_firmado
+
+
+def emitir_factura(venta, *, generador_factura: GeneradorFactura | None = None) -> dict:
+    """Convierte una venta en una factura emitida.
+
+    Si se proporciona un generador de factura, se le delega la creación de la
+    factura base. En cualquier caso, el resultado conserva la referencia a la
+    venta de origen y se marca con estado final ``emitida``.
+    """
+
+    if generador_factura is None:
+        factura = {"venta_origen": venta}
+    else:
+        factura = generador_factura(venta)
+
+    factura_emitida = dict(factura)
+    factura_emitida["venta_origen"] = venta
+    factura_emitida["estado"] = "emitida"
+    return factura_emitida
 
 
 def sincronizar_facturas(
