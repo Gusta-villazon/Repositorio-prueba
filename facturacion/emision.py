@@ -47,12 +47,61 @@ def _validar_identidad(identidad: Any) -> Dict[str, Any]:
     return identidad
 
 
-def emitir_factura(solicitud, *, identidad, trazador: Optional[Any] = None) -> ResultadoFactura:
-    """Emite y timbra una factura para una identidad corporativa válida."""
+def _en_modo_contingencia(verificador_conexion: Any, servicio_impuestos: Any, solicitud: Dict[str, Any], identidad: Dict[str, Any]) -> bool:
+    if verificador_conexion is not None:
+        esta_conectado = getattr(verificador_conexion, "esta_conectado", None)
+        if callable(esta_conectado):
+            try:
+                if not esta_conectado():
+                    return True
+            except Exception:
+                return True
+
+    if servicio_impuestos is not None:
+        timbrar = getattr(servicio_impuestos, "timbrar", None)
+        if callable(timbrar):
+            try:
+                timbrar(solicitud, identidad)
+            except Exception:
+                return True
+
+    return False
+
+
+def emitir_factura(
+    solicitud,
+    *,
+    identidad,
+    verificador_conexion: Optional[Any] = None,
+    servicio_impuestos: Optional[Any] = None,
+    trazador: Optional[Any] = None,
+) -> ResultadoFactura:
+    """Emite una factura y, si falla internet o el servicio fiscal, vuelve a contingencia."""
 
     _notificar_trazador(trazador, "inicio")
     solicitud_validada = _validar_solicitud(solicitud)
     identidad_validada = _validar_identidad(identidad)
+
+    contingencia = _en_modo_contingencia(
+        verificador_conexion,
+        servicio_impuestos,
+        solicitud_validada,
+        identidad_validada,
+    )
+
+    if contingencia:
+        resultado = ResultadoFactura(
+            estado="contingencia",
+            emitida=True,
+            timbrada=False,
+            folio=str(solicitud_validada["folio"]),
+            total=float(solicitud_validada["total"]),
+            moneda=str(solicitud_validada["moneda"]),
+            cliente=dict(solicitud_validada["cliente"]),
+            identidad=dict(identidad_validada),
+        )
+        _notificar_trazador(trazador, "contingencia")
+        return resultado
 
     resultado = ResultadoFactura(
         estado="exito",
