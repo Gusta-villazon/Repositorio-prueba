@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Iterable, Optional
+from typing import Any
 
 
 @dataclass
@@ -102,20 +102,7 @@ def emitir(
     return factura
 
 
-def sincronizar_contingencia(*, cola_contingencia, sincronizador_azure) -> int:
-    """Sincroniza facturas pendientes en orden y conserva las no confirmadas.
-
-    Si una sincronización falla, las facturas no procesadas permanecen en cola.
-    """
-    pendientes = list(iter(cola_contingencia))
-    sincronizadas = 0
-    confirmadas: list[Any] = []
-
-    for factura in pendientes:
-        sincronizador_azure.sincronizar(factura)
-        confirmadas.append(factura)
-        sincronizadas += 1
-
+def _vaciar_confirmadas(cola_contingencia: Any, confirmadas: list[Any]) -> None:
     if hasattr(cola_contingencia, "vaciar_confirmadas"):
         cola_contingencia.vaciar_confirmadas(confirmadas)
     elif hasattr(cola_contingencia, "remover"):
@@ -124,4 +111,23 @@ def sincronizar_contingencia(*, cola_contingencia, sincronizador_azure) -> int:
     elif hasattr(cola_contingencia, "pendientes"):
         cola_contingencia.pendientes = [f for f in cola_contingencia.pendientes if f not in confirmadas]
 
-    return sincronizadas
+
+def sincronizar_contingencia(*, cola_contingencia, sincronizador_azure) -> int:
+    """Sincroniza facturas pendientes en orden y conserva las no confirmadas.
+
+    Si una sincronización falla, las facturas ya confirmadas se retiran de la cola
+    antes de propagar el error, dejando solo las pendientes para reintento.
+    """
+    pendientes = list(iter(cola_contingencia))
+    confirmadas: list[Any] = []
+
+    try:
+        for factura in pendientes:
+            sincronizador_azure.sincronizar(factura)
+            confirmadas.append(factura)
+    except Exception:
+        _vaciar_confirmadas(cola_contingencia, confirmadas)
+        raise
+
+    _vaciar_confirmadas(cola_contingencia, confirmadas)
+    return len(confirmadas)
