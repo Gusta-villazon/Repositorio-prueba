@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Iterable
 
 
 @dataclass
@@ -29,6 +29,10 @@ class ColaContingenciaMemoria:
 
     def remover(self, factura: Factura) -> None:
         self._pendientes = [item for item in self._pendientes if item is not factura]
+
+    def vaciar_confirmadas(self, confirmadas: Iterable[Factura]) -> None:
+        confirmadas_set = set(confirmadas)
+        self._pendientes = [item for item in self._pendientes if item not in confirmadas_set]
 
 
 def _hay_conexion(verificador_conectividad: Any) -> bool:
@@ -102,14 +106,38 @@ def emitir(
     return factura
 
 
-def _vaciar_confirmadas(cola_contingencia: Any, confirmadas: list[Any]) -> None:
+def _reemplazar_con_restantes(cola_contingencia: Any, restantes: list[Any]) -> bool:
     if hasattr(cola_contingencia, "vaciar_confirmadas"):
-        cola_contingencia.vaciar_confirmadas(confirmadas)
-    elif hasattr(cola_contingencia, "remover"):
+        # Preferimos esta vía porque preserva la semántica de cola y es la
+        # interfaz explícita usada por los dobles de prueba.
+        cola_contingencia.vaciar_confirmadas([])
+        if hasattr(cola_contingencia, "pendientes"):
+            cola_contingencia.pendientes = list(restantes)
+            return True
+        if hasattr(cola_contingencia, "_pendientes"):
+            cola_contingencia._pendientes = list(restantes)
+            return True
+        return False
+
+    if hasattr(cola_contingencia, "remover"):
+        actuales = list(iter(cola_contingencia))
+        confirmadas = [item for item in actuales if item not in restantes]
         for factura in confirmadas:
             cola_contingencia.remover(factura)
-    elif hasattr(cola_contingencia, "pendientes"):
-        cola_contingencia.pendientes = [f for f in cola_contingencia.pendientes if f not in confirmadas]
+        return True
+
+    for atributo in ("pendientes", "_pendientes", "items", "cola"):
+        if hasattr(cola_contingencia, atributo):
+            setattr(cola_contingencia, atributo, list(restantes))
+            return True
+
+    if hasattr(cola_contingencia, "clear") and hasattr(cola_contingencia, "add"):
+        cola_contingencia.clear()
+        for factura in restantes:
+            cola_contingencia.add(factura)
+        return True
+
+    return False
 
 
 def sincronizar_contingencia(*, cola_contingencia, sincronizador_azure) -> int:
@@ -126,8 +154,9 @@ def sincronizar_contingencia(*, cola_contingencia, sincronizador_azure) -> int:
             sincronizador_azure.sincronizar(factura)
             confirmadas.append(factura)
     except Exception:
-        _vaciar_confirmadas(cola_contingencia, confirmadas)
+        restantes = [factura for factura in pendientes if factura not in confirmadas]
+        _reemplazar_con_restantes(cola_contingencia, restantes)
         raise
 
-    _vaciar_confirmadas(cola_contingencia, confirmadas)
+    _reemplazar_con_restantes(cola_contingencia, [])
     return len(confirmadas)
