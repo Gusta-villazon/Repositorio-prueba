@@ -16,6 +16,18 @@ def _construir_factura_base(venta: Mapping[str, Any]) -> dict:
     return factura
 
 
+def _hay_conexion(detector_conectividad) -> bool:
+    """Obtiene el estado de red desde un detector inyectado."""
+
+    if hasattr(detector_conectividad, "hay_conexion"):
+        return bool(detector_conectividad.hay_conexion())
+    if callable(detector_conectividad):
+        return bool(detector_conectividad())
+    raise AttributeError(
+        "detector_conectividad debe exponer hay_conexion() o ser invocable"
+    )
+
+
 def emitir_y_timbrar_factura(
     venta: Mapping[str, Any],
     *,
@@ -66,3 +78,40 @@ def emitir_y_timbrar_factura(
         )
 
     return timbrador.timbrar(factura)
+
+
+def emitir_factura_en_contingencia_o_offline(venta: Mapping[str, Any], *, detector_conectividad, timbrador, cola_pendientes) -> dict:
+    """Emite una factura localmente y la deja en cola cuando no puede timbrarse en línea."""
+
+    factura = _construir_factura_base(venta)
+
+    if not _hay_conexion(detector_conectividad):
+        cola_pendientes.guardar(factura)
+        return {"modo": "offline", "venta_id": factura["venta_id"], "factura": factura}
+
+    try:
+        resultado = timbrador.timbrar(factura)
+        return {"modo": "normal", "venta_id": factura["venta_id"], "factura": factura, "resultado": resultado}
+    except Exception:
+        cola_pendientes.guardar(factura)
+        return {"modo": "contingencia", "venta_id": factura["venta_id"], "factura": factura}
+
+
+def sincronizar_facturas_pendientes(*, detector_conectividad, timbrador, cola_pendientes) -> int:
+    """Sincroniza las facturas pendientes cuando la conectividad vuelve."""
+
+    if not _hay_conexion(detector_conectividad):
+        return 0
+
+    pendientes = cola_pendientes.obtener_pendientes()
+    sincronizadas = 0
+
+    for factura in pendientes:
+        try:
+            timbrador.timbrar(factura)
+        except Exception:
+            break
+        cola_pendientes.eliminar(factura)
+        sincronizadas += 1
+
+    return sincronizadas
